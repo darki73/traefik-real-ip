@@ -1,0 +1,10 @@
+displayName: Real IP
+type: middleware
+runtime: wasm
+summary: Sets the real client IP from a header sent by trusted proxies, such as Cloudflare's CF-Connecting-IP, and removes that header when the peer is not trusted.
+testData:
+  trustedProxies:
+    - 173.245.48.0/20
+  clientIpHeader: CF-Connecting-IP
+  realIpHeader: X-Real-Ip
+  stripUntrusted: true

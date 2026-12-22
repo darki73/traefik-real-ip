@@ -1,0 +1,35 @@
+http:
+  routers:
+    trusting:
+      rule: PathPrefix(`/trusting`)
+      entryPoints: [web]
+      middlewares: [trusting]
+      service: whoami
+    untrusting:
+      rule: PathPrefix(`/untrusting`)
+      entryPoints: [web]
+      middlewares: [untrusting]
+      service: whoami
+    broken:
+      rule: PathPrefix(`/broken`)
+      entryPoints: [web]
+      middlewares: [broken]
+      service: whoami
+  middlewares:
+    trusting:
+      plugin:
+        real-ip:
+          trustedProxies: ["0.0.0.0/0", "::/0"]
+    untrusting:
+      plugin:
+        real-ip:
+          trustedProxies: ["192.0.2.0/24"]
+    broken:
+      plugin:
+        real-ip:
+          trustedProxies: []
+  services:
+    whoami:
+      loadBalancer:
+        servers:
+          - url: http://whoami

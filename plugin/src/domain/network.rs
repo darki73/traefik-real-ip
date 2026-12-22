@@ -7,7 +7,7 @@ use std::str::FromStr;
 /// An IP network in CIDR notation, e.g. `173.245.48.0/20` or `2400:cb00::/32`.
 ///
 /// A bare address is accepted as a single-host network (`/32` or `/128`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Network {
     addr: IpAddr,
     prefix: u8,
@@ -35,6 +35,15 @@ impl fmt::Display for NetworkError {
 impl std::error::Error for NetworkError {}
 
 impl Network {
+    pub fn is_ipv4(&self) -> bool {
+        self.addr.is_ipv4()
+    }
+
+    /// The prefix length: 0-32 for IPv4, 0-128 for IPv6.
+    pub fn prefix(&self) -> u8 {
+        self.prefix
+    }
+
     pub fn contains(&self, ip: IpAddr) -> bool {
         let ip = normalize(ip);
         self.addr.is_ipv4() == ip.is_ipv4()

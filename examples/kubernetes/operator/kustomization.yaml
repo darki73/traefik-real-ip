@@ -1,0 +1,6 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: traefik-real-ip
+resources:
+  - namespace.yaml
+  - github.com/darki73/traefik-real-ip//deploy?ref=v0.2.0

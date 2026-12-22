@@ -10,6 +10,11 @@ http:
       entryPoints: [web]
       middlewares: [untrusting]
       service: whoami
+    keepxff:
+      rule: PathPrefix(`/keepxff`)
+      entryPoints: [web]
+      middlewares: [keepxff]
+      service: whoami
     broken:
       rule: PathPrefix(`/broken`)
       entryPoints: [web]
@@ -24,6 +29,11 @@ http:
       plugin:
         real-ip:
           trustedProxies: ["192.0.2.0/24"]
+    keepxff:
+      plugin:
+        real-ip:
+          trustedProxies: ["0.0.0.0/0", "::/0"]
+          forwardedFor: false
     broken:
       plugin:
         real-ip:

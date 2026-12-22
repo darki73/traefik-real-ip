@@ -1,6 +1,6 @@
 #!/bin/sh
 # End-to-end test: the built plugin in a real Traefik, in front of traefik/whoami.
-# Usage: tests/e2e/run.sh <path to plugin.wasm>
+# Usage: tests/e2e/plugin/run.sh <path to plugin.wasm>
 set -eu
 
 TRAEFIK_IMAGE=${TRAEFIK_IMAGE:-traefik:v3.7.14}
@@ -9,13 +9,13 @@ PORT=${PORT:-18080}
 NAME=traefik-real-ip-e2e
 
 wasm=$1
-root=$(cd "$(dirname "$0")/../.." && pwd)
+root=$(cd "$(dirname "$0")/../../.." && pwd)
 work=$(mktemp -d)
 plugin_dir=$work/plugins-local/src/github.com/darki73/traefik-real-ip
 mkdir -p "$plugin_dir"
 cp "$wasm" "$plugin_dir/plugin.wasm"
 cp "$root/.traefik.yml" "$plugin_dir/.traefik.yml"
-cp "$root/tests/e2e/dynamic.yml" "$work/dynamic.yml"
+cp "$root/tests/e2e/plugin/dynamic.yml" "$work/dynamic.yml"
 
 # Docker on Windows needs a native path for bind mounts.
 host_path() { (cd "$1" && pwd -W 2>/dev/null) || (cd "$1" && pwd); }
@@ -79,6 +79,12 @@ check "trusted peer: CF-Connecting-IP is passed on" /trusting \
   "Cf-Connecting-Ip: 198.51.100.7" -H "CF-Connecting-IP: 198.51.100.7"
 check "trusted peer: a list in CF-Connecting-IP is not believed" /trusting \
   "X-Real-Ip: $(docker network inspect "$NAME" -f '{{(index .IPAM.Config 0).Gateway}}')" -H "CF-Connecting-IP: 1.2.3.4, 5.6.7.8"
+gateway=$(docker network inspect "$NAME" -f '{{(index .IPAM.Config 0).Gateway}}')
+check "trusted peer: X-Forwarded-For is the client, then the proxy" /trusting \
+  "X-Forwarded-For: 198.51.100.7, $gateway" -H "CF-Connecting-IP: 198.51.100.7" -H "X-Forwarded-For: 9.9.9.9"
+# The entrypoint trusts no proxy, so Traefik drops the client's X-Forwarded-For.
+check "trusted peer, forwardedFor off: X-Forwarded-For untouched by the plugin" /keepxff \
+  "X-Forwarded-For: $gateway" -H "CF-Connecting-IP: 198.51.100.7" -H "X-Forwarded-For: 9.9.9.9"
 check_absent "untrusted peer: injected CF-Connecting-IP is removed" /untrusting \
   "Cf-Connecting-Ip:" -H "CF-Connecting-IP: 6.6.6.6"
 check_absent "untrusted peer: X-Real-Ip is not the injected value" /untrusting \

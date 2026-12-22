@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+env:
+  KIND_VERSION: v0.33.0
+  KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+
 jobs:
   check:
     runs-on: ubuntu-24.04
@@ -17,22 +21,41 @@ jobs:
       - run: rustup toolchain install 1.95.0 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown && rustup default 1.95.0
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo clippy --locked --release --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo clippy --locked --release -p traefik-real-ip --target wasm32-unknown-unknown -- -D warnings
       - run: cargo test --locked
-      - run: cargo build --locked --release --target wasm32-unknown-unknown
-      - name: end-to-end in Traefik
-        run: sh tests/e2e/run.sh target/wasm32-unknown-unknown/release/traefik_real_ip.wasm
+      - name: deploy/crd.json is generated from the code
+        run: cargo run --locked -q -p traefik-real-ip-operator -- --print-crd | diff - deploy/crd.json
+      - name: deploy/ renders
+        run: kubectl kustomize deploy > /dev/null
+      - run: cargo build --locked --profile plugin -p traefik-real-ip --target wasm32-unknown-unknown
+      - name: plugin end-to-end in Traefik
+        run: sh tests/e2e/plugin/run.sh target/wasm32-unknown-unknown/plugin/traefik_real_ip.wasm
       - uses: actions/upload-artifact@v4
         with:
           name: plugin
-          path: target/wasm32-unknown-unknown/release/traefik_real_ip.wasm
+          path: target/wasm32-unknown-unknown/plugin/traefik_real_ip.wasm
+
+  operator-e2e:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup toolchain install 1.95.0 --profile minimal && rustup default 1.95.0
+      - name: kind
+        run: |
+          curl -fsSLo kind "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64"
+          echo "${KIND_SHA256}  kind" | sha256sum -c -
+          chmod +x kind && sudo mv kind /usr/local/bin/kind
+      - run: cargo build --locked -p traefik-real-ip-operator
+      - name: operator end-to-end in kind
+        run: sh tests/e2e/operator/run.sh target/debug/traefik-real-ip-operator
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: check
+    needs: [check, operator-e2e]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      packages: write
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v4
@@ -40,14 +63,41 @@ jobs:
           name: plugin
       - name: tag matches Cargo.toml
         run: test "${GITHUB_REF_NAME#v}" = "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-      - name: package
+      - name: package the plugin
         run: |
           mkdir -p dist/pkg
           cp traefik_real_ip.wasm dist/pkg/plugin.wasm
           cp .traefik.yml dist/pkg/.traefik.yml
           (cd dist/pkg && zip -X -q "../traefik-real-ip-${GITHUB_REF_NAME}.zip" plugin.wasm .traefik.yml)
           (cd dist && sha256sum "traefik-real-ip-${GITHUB_REF_NAME}.zip" > "traefik-real-ip-${GITHUB_REF_NAME}.zip.sha256")
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: operator image
+        id: operator
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ghcr.io/${{ github.repository }}-operator:${{ github.ref_name }}
+      - name: plugin image
+        id: plugin
+        uses: docker/build-push-action@v6
+        with:
+          context: dist/pkg
+          file: plugin.Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository }}-plugin:${{ github.ref_name }}
       - name: publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes dist/*.zip dist/*.sha256
+        run: |
+          {
+            echo "Operator image: \`ghcr.io/${GITHUB_REPOSITORY}-operator:${GITHUB_REF_NAME}@${{ steps.operator.outputs.digest }}\`"
+            echo
+            echo "Plugin image: \`ghcr.io/${GITHUB_REPOSITORY}-plugin:${GITHUB_REF_NAME}@${{ steps.plugin.outputs.digest }}\`"
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --generate-notes dist/*.zip dist/*.sha256

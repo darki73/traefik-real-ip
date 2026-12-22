@@ -3,6 +3,8 @@
 use crate::domain::{Decision, MissingClient, Policy};
 use crate::ports::{Level, Log, Request};
 
+pub const FORWARDED_FOR: &str = "X-Forwarded-For";
+
 pub fn handle(policy: &Policy, request: &mut impl Request, log: &impl Log) -> Decision {
     let peer = request.source_addr();
     let values = request.header_values(policy.client_header());
@@ -10,7 +12,12 @@ pub fn handle(policy: &Policy, request: &mut impl Request, log: &impl Log) -> De
 
     match &decision {
         Decision::SetClient { client } => {
-            request.set_header(policy.real_ip_header(), &client.to_string());
+            let client = client.to_string();
+            request.set_header(policy.real_ip_header(), &client);
+            if policy.forwarded_for() {
+                // The host appends the peer when it forwards the request.
+                request.set_header(FORWARDED_FOR, &client);
+            }
         }
         Decision::TrustedWithoutClient { peer, reason } => {
             if log.enabled(Level::Debug) {
@@ -134,6 +141,40 @@ mod tests {
         assert_eq!(
             r.get("cf-connecting-ip").unwrap(),
             &vec!["198.51.100.7".to_string()]
+        );
+    }
+
+    #[test]
+    fn trusted_peer_replaces_forwarded_for() {
+        let mut r = FakeRequest::new(
+            "173.245.48.10:443",
+            &[
+                ("CF-Connecting-IP", "198.51.100.7"),
+                ("X-Forwarded-For", "9.9.9.9, 198.51.100.7"),
+            ],
+        );
+        handle(&policy(), &mut r, &FakeLog::default());
+        assert_eq!(
+            r.get("x-forwarded-for").unwrap(),
+            &vec!["198.51.100.7".to_string()]
+        );
+    }
+
+    #[test]
+    fn forwarded_for_left_alone_when_disabled() {
+        let p = config::parse(br#"{"trustedProxies":["173.245.48.0/20"],"forwardedFor":false}"#)
+            .unwrap();
+        let mut r = FakeRequest::new(
+            "173.245.48.10:443",
+            &[
+                ("CF-Connecting-IP", "198.51.100.7"),
+                ("X-Forwarded-For", "9.9.9.9, 198.51.100.7"),
+            ],
+        );
+        handle(&p, &mut r, &FakeLog::default());
+        assert_eq!(
+            r.get("x-forwarded-for").unwrap(),
+            &vec!["9.9.9.9, 198.51.100.7".to_string()]
         );
     }
 

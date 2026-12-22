@@ -1,0 +1,10 @@
+# Kustomize base for a release: the CRD, the operator and its RBAC. Consumers add the namespace and a RoleBinding to
+# the `traefik-real-ip-operator` ClusterRole in each namespace holding RealIpMiddlewares (or a ClusterRoleBinding).
+#   resources: [github.com/darki73/traefik-real-ip//deploy?ref=v0.2.0]
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - crd.json
+  - serviceaccount.yaml
+  - rbac.yaml
+  - deployment.yaml

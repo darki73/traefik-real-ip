@@ -1,0 +1,19 @@
+# Produces the Middleware traefik/client-ip, trusting Cloudflare (kept current) and an internal network.
+apiVersion: traefik-real-ip.darki73.github.io/v1alpha1
+kind: RealIpMiddleware
+metadata:
+  name: client-ip
+  namespace: traefik
+spec:
+  plugin: real-ip                  # the name in Traefik's experimental.localPlugins
+  trustedProxies:
+    cloudflare:
+      ipv4: true
+      ipv6: true
+      maxRemovedPercent: 50        # refuse updates that drop more than half of the ranges at once
+    networks:
+      - 10.0.0.0/8
+  # clientIpHeader: CF-Connecting-IP
+  # realIpHeader: X-Real-Ip
+  # stripUntrusted: true
+  # forwardedFor: true

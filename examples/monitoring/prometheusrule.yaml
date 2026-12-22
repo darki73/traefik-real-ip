@@ -1,0 +1,32 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: traefik-real-ip-operator
+spec:
+  groups:
+    - name: traefik-real-ip-operator
+      rules:
+        - alert: TraefikRealIpNoLeader
+          expr: max(traefik_real_ip_operator_leader) < 1
+          for: 5m
+          annotations:
+            summary: No traefik-real-ip-operator instance holds the lease; trusted ranges are not kept current.
+        - alert: TraefikRealIpPermissionsMissing
+          expr: min(traefik_real_ip_operator_permissions_ok) == 0
+          for: 10m
+          annotations:
+            summary: The operator lacks RBAC permissions; see its /readyz or log for the missing grant.
+        - alert: TraefikRealIpCloudflareStale
+          expr: time() - max(traefik_real_ip_operator_cloudflare_last_success_timestamp_seconds) > 86400
+          for: 15m
+          annotations:
+            summary: Cloudflare ranges have not been fetched for over a day; Middlewares keep the last ranges.
+        - alert: TraefikRealIpCloudflareRejected
+          expr: increase(traefik_real_ip_operator_cloudflare_rejected_total[1h]) > 0
+          annotations:
+            summary: Cloudflare answered with ranges that failed validation; they were not used.
+        - alert: TraefikRealIpMiddlewareNotReady
+          expr: traefik_real_ip_operator_middleware_ready == 0
+          for: 15m
+          annotations:
+            summary: "RealIpMiddleware {{ $labels.resource }} is not ready (refused update, conflict or invalid spec); see its status."

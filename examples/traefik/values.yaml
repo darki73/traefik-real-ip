@@ -1,0 +1,16 @@
+# Traefik Helm chart values: load the plugin from its OCI image (Kubernetes image volume,
+# no download at startup). Pin the image by digest from the release notes.
+deployment:
+  additionalVolumes:
+    - name: real-ip-plugin
+      image:
+        reference: ghcr.io/darki73/traefik-real-ip-plugin:v0.2.0
+        pullPolicy: IfNotPresent
+additionalVolumeMounts:
+  - name: real-ip-plugin
+    mountPath: /plugins-local/src/github.com/darki73/traefik-real-ip
+    readOnly: true
+experimental:
+  localPlugins:
+    real-ip:
+      moduleName: github.com/darki73/traefik-real-ip

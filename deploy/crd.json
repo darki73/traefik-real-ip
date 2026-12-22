@@ -1,0 +1,233 @@
+{
+  "apiVersion": "apiextensions.k8s.io/v1",
+  "kind": "CustomResourceDefinition",
+  "metadata": {
+    "name": "realipmiddlewares.traefik-real-ip.darki73.github.io"
+  },
+  "spec": {
+    "group": "traefik-real-ip.darki73.github.io",
+    "names": {
+      "categories": [
+        "traefik"
+      ],
+      "kind": "RealIpMiddleware",
+      "plural": "realipmiddlewares",
+      "shortNames": [
+        "realip"
+      ],
+      "singular": "realipmiddleware"
+    },
+    "scope": "Namespaced",
+    "versions": [
+      {
+        "additionalPrinterColumns": [
+          {
+            "jsonPath": ".status.trustedNetworks",
+            "name": "Networks",
+            "type": "integer"
+          },
+          {
+            "jsonPath": ".status.conditions[?(@.type==\"Ready\")].status",
+            "name": "Ready",
+            "type": "string"
+          },
+          {
+            "jsonPath": ".status.conditions[?(@.type==\"Ready\")].reason",
+            "name": "Reason",
+            "type": "string"
+          },
+          {
+            "jsonPath": ".status.cloudflare.fetchedAt",
+            "name": "Fetched",
+            "type": "date"
+          },
+          {
+            "jsonPath": ".status.lastChangeTime",
+            "name": "Changed",
+            "type": "date"
+          }
+        ],
+        "name": "v1alpha1",
+        "schema": {
+          "openAPIV3Schema": {
+            "description": "Auto-generated derived type for RealIpMiddlewareSpec via `CustomResource`",
+            "properties": {
+              "spec": {
+                "properties": {
+                  "clientIpHeader": {
+                    "description": "Header the trusted proxy puts the client address in (plugin default: CF-Connecting-IP).",
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "forwardedFor": {
+                    "description": "Replace X-Forwarded-For with the client address for trusted peers (plugin default: true).",
+                    "nullable": true,
+                    "type": "boolean"
+                  },
+                  "plugin": {
+                    "default": "real-ip",
+                    "description": "The plugin's name in Traefik's static configuration\n(`experimental.localPlugins.<name>` or `experimental.plugins.<name>`).",
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "realIpHeader": {
+                    "description": "Header the client address is written to (plugin default: X-Real-Ip).",
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "stripUntrusted": {
+                    "description": "Remove the client header from requests whose peer is not trusted (plugin default: true).",
+                    "nullable": true,
+                    "type": "boolean"
+                  },
+                  "trustedProxies": {
+                    "properties": {
+                      "cloudflare": {
+                        "description": "Trust Cloudflare's published ranges, kept current by the operator.",
+                        "nullable": true,
+                        "properties": {
+                          "ipv4": {
+                            "default": true,
+                            "type": "boolean"
+                          },
+                          "ipv6": {
+                            "default": true,
+                            "type": "boolean"
+                          },
+                          "maxRemovedPercent": {
+                            "default": 50,
+                            "description": "The largest share (percent) of the applied Cloudflare ranges one update may remove.\nLarger removals are refused and reported; 100 accepts any update.",
+                            "format": "int32",
+                            "maximum": 100.0,
+                            "minimum": 0.0,
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "networks": {
+                        "description": "Further trusted networks (CIDR or single address), e.g. an internal load balancer.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "type": "object",
+                    "x-kubernetes-validations": [
+                      {
+                        "message": "trust Cloudflare, list networks, or both",
+                        "rule": "has(self.cloudflare) || (has(self.networks) && size(self.networks) > 0)"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "trustedProxies"
+                ],
+                "type": "object"
+              },
+              "status": {
+                "nullable": true,
+                "properties": {
+                  "cloudflare": {
+                    "nullable": true,
+                    "properties": {
+                      "etag": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "fetchedAt": {
+                        "description": "When the ranges in use were fetched.",
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "ranges": {
+                        "default": [],
+                        "description": "The Cloudflare ranges in the Middleware. Also used when the source is unreachable\nafter a restart.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "conditions": {
+                    "default": [],
+                    "items": {
+                      "description": "A standard Kubernetes-style condition.",
+                      "properties": {
+                        "lastTransitionTime": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "observedGeneration": {
+                          "format": "int64",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "\"True\", \"False\" or \"Unknown\".",
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "lastTransitionTime",
+                        "message",
+                        "reason",
+                        "status",
+                        "type"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "lastChangeTime": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "middleware": {
+                    "description": "Name of the generated Middleware (same namespace).",
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "observedGeneration": {
+                    "format": "int64",
+                    "nullable": true,
+                    "type": "integer"
+                  },
+                  "trustedNetworks": {
+                    "description": "Number of networks the Middleware trusts.",
+                    "format": "int32",
+                    "nullable": true,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "spec"
+            ],
+            "title": "RealIpMiddleware",
+            "type": "object"
+          }
+        },
+        "served": true,
+        "storage": true,
+        "subresources": {
+          "status": {}
+        }
+      }
+    ]
+  }
+}

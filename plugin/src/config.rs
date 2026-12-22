@@ -7,6 +7,7 @@
 //!     clientIpHeader: CF-Connecting-IP   # default
 //!     realIpHeader: X-Real-Ip            # default
 //!     stripUntrusted: true               # default
+//!     forwardedFor: true                 # default
 //! ```
 
 use std::fmt;
@@ -60,6 +61,8 @@ struct Raw {
     real_ip_header: Option<String>,
     #[serde(default, deserialize_with = "flag")]
     strip_untrusted: Option<bool>,
+    #[serde(default, deserialize_with = "flag")]
+    forwarded_for: Option<bool>,
 }
 
 /// Parses the configuration. An empty document is rejected because `trustedProxies`
@@ -99,6 +102,7 @@ pub fn parse(json: &[u8]) -> Result<Policy, ConfigError> {
         client_header,
         real_ip_header,
         raw.strip_untrusted.unwrap_or(true),
+        raw.forwarded_for.unwrap_or(true),
     ))
 }
 
@@ -167,6 +171,7 @@ mod tests {
     #[test]
     fn minimal_config_uses_defaults() {
         let p = parse(br#"{"trustedProxies":["173.245.48.0/20"]}"#).unwrap();
+        assert!(p.forwarded_for());
         assert_eq!(p.client_header(), DEFAULT_CLIENT_HEADER);
         assert_eq!(p.real_ip_header(), DEFAULT_REAL_IP_HEADER);
         assert!(p.is_trusted("173.245.48.1".parse().unwrap()));

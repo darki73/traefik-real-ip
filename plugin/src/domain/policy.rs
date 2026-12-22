@@ -33,6 +33,7 @@ pub struct Policy {
     client_header: String,
     real_ip_header: String,
     strip_untrusted: bool,
+    forwarded_for: bool,
 }
 
 impl Policy {
@@ -42,13 +43,20 @@ impl Policy {
         client_header: String,
         real_ip_header: String,
         strip_untrusted: bool,
+        forwarded_for: bool,
     ) -> Self {
         Self {
             trusted,
             client_header,
             real_ip_header,
             strip_untrusted,
+            forwarded_for,
         }
+    }
+
+    /// Whether `X-Forwarded-For` is replaced with the client address for trusted peers.
+    pub fn forwarded_for(&self) -> bool {
+        self.forwarded_for
     }
 
     pub fn client_header(&self) -> &str {
@@ -108,6 +116,7 @@ mod tests {
             "Cf-Connecting-Ip".into(),
             "X-Real-Ip".into(),
             strip,
+            true,
         )
     }
 

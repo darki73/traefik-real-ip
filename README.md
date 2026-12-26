@@ -109,7 +109,7 @@ Every change is recorded as an event on the resource (`Applied: Cloudflare range
 # kustomization.yaml
 namespace: traefik-real-ip
 resources:
-  - github.com/darki73/traefik-real-ip//deploy?ref=v0.2.0
+  - github.com/darki73/traefik-real-ip//deploy?ref=v0.2.1
 ```
 
 `deploy/` contains the CRD, the operator (two replicas with leader election) and its RBAC. Grant it the

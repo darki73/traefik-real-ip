@@ -26,7 +26,7 @@ spec:
       terminationGracePeriodSeconds: 15
       containers:
         - name: operator
-          image: ghcr.io/darki73/traefik-real-ip-operator:v0.2.0
+          image: ghcr.io/darki73/traefik-real-ip-operator:v0.2.1
           env:
             - name: POD_NAME
               valueFrom: {fieldRef: {fieldPath: metadata.name}}

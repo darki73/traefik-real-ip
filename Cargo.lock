@@ -2367,14 +2367,14 @@ dependencies = [
 
 [[package]]
 name = "traefik-real-ip"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "traefik-real-ip-operator"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "futures",

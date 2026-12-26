@@ -4,7 +4,7 @@ deployment:
   additionalVolumes:
     - name: real-ip-plugin
       image:
-        reference: ghcr.io/darki73/traefik-real-ip-plugin:v0.2.0
+        reference: ghcr.io/darki73/traefik-real-ip-plugin:v0.2.1
         pullPolicy: IfNotPresent
 additionalVolumeMounts:
   - name: real-ip-plugin

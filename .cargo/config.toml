@@ -1,0 +1,4 @@
+# Traefik keeps one copy of the plugin in memory for every route it is attached to, and builds new copies on every
+# configuration change. Rust reserves 1 MiB of stack per copy by default; the plugin needs a few KiB.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "link-arg=-zstack-size=65536"]

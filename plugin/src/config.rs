@@ -12,10 +12,8 @@
 
 use std::fmt;
 
-use serde::Deserialize;
-use serde::de::{self, Deserializer};
-
 use crate::domain::{Network, Policy};
+use crate::json::{self, Value};
 
 pub const DEFAULT_CLIENT_HEADER: &str = "CF-Connecting-IP";
 pub const DEFAULT_REAL_IP_HEADER: &str = "X-Real-Ip";
@@ -50,19 +48,31 @@ impl fmt::Display for ConfigError {
 
 impl std::error::Error for ConfigError {}
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Default)]
 struct Raw {
-    #[serde(default, deserialize_with = "list")]
     trusted_proxies: Vec<String>,
-    #[serde(default)]
     client_ip_header: Option<String>,
-    #[serde(default)]
     real_ip_header: Option<String>,
-    #[serde(default, deserialize_with = "flag")]
     strip_untrusted: Option<bool>,
-    #[serde(default, deserialize_with = "flag")]
     forwarded_for: Option<bool>,
+}
+
+impl Raw {
+    fn read(text: &str) -> Result<Self, String> {
+        let mut raw = Self::default();
+        for (name, value) in json::object(text)? {
+            let read = match name.as_str() {
+                "trustedProxies" => list(value).map(|v| raw.trusted_proxies = v),
+                "clientIpHeader" => string(value).map(|v| raw.client_ip_header = v),
+                "realIpHeader" => string(value).map(|v| raw.real_ip_header = v),
+                "stripUntrusted" => flag(value).map(|v| raw.strip_untrusted = Some(v)),
+                "forwardedFor" => flag(value).map(|v| raw.forwarded_for = Some(v)),
+                _ => Err("unknown field"),
+            };
+            read.map_err(|e| [&name, ": ", e].concat())?;
+        }
+        Ok(raw)
+    }
 }
 
 /// Parses the configuration. An empty document is rejected because `trustedProxies`
@@ -72,7 +82,7 @@ pub fn parse(json: &[u8]) -> Result<Policy, ConfigError> {
     let raw: Raw = if text.trim().is_empty() {
         return Err(ConfigError::NoTrustedProxies);
     } else {
-        serde_json::from_str(text).map_err(|e| ConfigError::Json(e.to_string()))?
+        Raw::read(text).map_err(ConfigError::Json)?
     };
 
     let trusted = raw
@@ -124,43 +134,36 @@ fn header(
     }
 }
 
+fn string(value: Value) -> Result<Option<String>, &'static str> {
+    match value {
+        Value::Null => Ok(None),
+        Value::Text(s) => Ok(Some(s)),
+        _ => Err("expected a string"),
+    }
+}
+
 /// A list, either as a JSON array or as one comma-separated string (how Traefik
 /// passes lists from labels and some providers).
-fn list<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Either {
-        Many(Vec<String>),
-        One(String),
-    }
-    Ok(match Either::deserialize(d)? {
-        Either::Many(v) => v,
-        Either::One(s) => s
+fn list(value: Value) -> Result<Vec<String>, &'static str> {
+    match value {
+        Value::List(v) => Ok(v),
+        Value::Text(s) => Ok(s
             .split(',')
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(String::from)
-            .collect(),
-    })
+            .collect()),
+        _ => Err("expected a list of strings"),
+    }
 }
 
 /// A boolean, either as JSON `true`/`false` or as the strings `"true"`/`"false"`.
-fn flag<'de, D: Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Either {
-        Bool(bool),
-        Text(String),
-    }
-    match Either::deserialize(d)? {
-        Either::Bool(b) => Ok(Some(b)),
-        Either::Text(s) => match s.trim().to_ascii_lowercase().as_str() {
-            "true" => Ok(Some(true)),
-            "false" => Ok(Some(false)),
-            other => Err(de::Error::custom(format!(
-                "expected true or false, got {other:?}"
-            ))),
-        },
+fn flag(value: Value) -> Result<bool, &'static str> {
+    match value {
+        Value::Bool(b) => Ok(b),
+        Value::Text(s) if s.trim().eq_ignore_ascii_case("true") => Ok(true),
+        Value::Text(s) if s.trim().eq_ignore_ascii_case("false") => Ok(false),
+        _ => Err("expected true or false"),
     }
 }
 
